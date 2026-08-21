@@ -1,0 +1,88 @@
+===== Sondagens adicionais de limitacoes =====
+----- testes/96_let_sem_identificador.txt -----
+let 5 = 3;
+print(5);
+--- saida ---
+Source code:
+let 5 = 3;
+print(5);
+
+
+Tokens:
+LET
+NUMBER(5)
+EQUAL
+NUMBER(3)
+SEMICOLON
+PRINT
+NUMBER(5)
+SEMICOLON
+EOF
+
+AST:
+AST_ASSIGN()
+  AST_NUMBER(3)
+
+Program output:
+5
+exit code: 0
+
+----- testes/97_expressao_solta.txt -----
+5 + 3;
+let x = 1;
+print(x);
+--- saida ---
+Source code:
+5 + 3;
+let x = 1;
+print(x);
+
+
+Tokens:
+NUMBER(5)
+PLUS
+NUMBER(3)
+SEMICOLON
+LET
+IDENT(x)
+EQUAL
+NUMBER(1)
+SEMICOLON
+PRINT
+IDENT(x)
+SEMICOLON
+EOF
+
+AST:
+AST_BINARY_OP(+)
+  AST_NUMBER(5)
+  AST_NUMBER(3)
+
+Program output:
+1
+exit code: 0
+
+----- testes/98_identificador_longo.txt -----
+let aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa = 7;
+print(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa);
+--- saida ---
+Source code:
+let aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa = 7;
+print(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa);
+
+
+Tokens:
+LET
+IDENT(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)
+IDENT(aaaaaaaaa)
+EQUAL
+NUMBER(7)
+SEMICOLON
+PRINT
+IDENT(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)
+IDENT(aaaaaaaaa)
+SEMICOLON
+EOF
+Syntax error: expected '=' at pos=2
+exit code: 1
+

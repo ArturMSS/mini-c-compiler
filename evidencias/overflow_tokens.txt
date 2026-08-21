@@ -1,0 +1,11 @@
+===== Investigacao do limite de 128 tokens (lexer.c:28 malloc(128*sizeof(Token))) =====
+Cada linha 'let vN = N;' gera 5 tokens. +1 token T_EOF no final.
+statements=24 -> tokens_gerados=121 exit_code=0
+statements=25 -> tokens_gerados=126 exit_code=0
+statements=26 -> tokens_gerados=131 exit_code=0
+statements=30 -> tokens_gerados=151 exit_code=134
+statements=40 -> tokens_gerados=201 exit_code=134
+
+Conclusao: ate ~131 tokens a escrita fora do buffer nao se manifesta (comportamento
+indefinido silencioso); a partir de ~151 tokens a heap e corrompida e o processo aborta
+com 'malloc(): corrupted top size' (SIGABRT, exit 134).

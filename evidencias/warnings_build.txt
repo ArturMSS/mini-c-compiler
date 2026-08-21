@@ -1,0 +1,17 @@
+src/lexer.c: In function ‘print_tokens’:
+src/lexer.c:130:9: warning: enumeration value ‘T_LPAREN’ not handled in switch [-Wswitch]
+  130 |         switch (t.type) {
+      |         ^~~~~~
+src/lexer.c:130:9: warning: enumeration value ‘T_RPAREN’ not handled in switch [-Wswitch]
+src/parser.c: In function ‘parse_expression’:
+src/parser.c:154:9: warning: enumeration value ‘T_NUMBER’ not handled in switch [-Wswitch]
+  154 |         switch (current.type) {
+      |         ^~~~~~
+src/parser.c:154:9: warning: enumeration value ‘T_LET’ not handled in switch [-Wswitch]
+src/parser.c:154:9: warning: enumeration value ‘T_IDENTIFIER’ not handled in switch [-Wswitch]
+src/parser.c:154:9: warning: enumeration value ‘T_EQUAL’ not handled in switch [-Wswitch]
+src/parser.c:154:9: warning: enumeration value ‘T_PRINT’ not handled in switch [-Wswitch]
+src/parser.c:154:9: warning: enumeration value ‘T_SEMICOLON’ not handled in switch [-Wswitch]
+src/parser.c:154:9: warning: enumeration value ‘T_LPAREN’ not handled in switch [-Wswitch]
+src/parser.c:154:9: warning: enumeration value ‘T_RPAREN’ not handled in switch [-Wswitch]
+src/parser.c:154:9: warning: enumeration value ‘T_EOF’ not handled in switch [-Wswitch]
