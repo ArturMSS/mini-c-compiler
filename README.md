@@ -74,13 +74,26 @@ Detalhes de implementação, AST antes/depois e testes na seção 17 do
 ## Como reproduzir os testes
 
 ```bash
-mkdir -p evidencias
 for f in testes/*.txt; do
   echo "===== $f ====="
   ./mini-c "$f"
   echo "exit code: $?"
 done
 ```
+
+> `testes/99_estresse_tokens.txt` **aborta com SIGABRT por projeto**: ele demonstra o
+> estouro do vetor fixo de 128 tokens (limitação L-02 do relatório), que não foi
+> corrigido nesta entrega.
+
+## Demonstração
+
+```bash
+./demo.sh        # passo a passo, com pausas — roteiro dos 12 passos da apresentação
+./demo.sh -a     # sem pausas
+```
+
+O script recompila o projeto, reconstrói o binário do código original a partir do
+histórico do git e exibe o comportamento antes/depois lado a lado.
 
 ## Licença
 

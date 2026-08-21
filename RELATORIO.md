@@ -183,7 +183,7 @@ Não há nenhuma seta saindo para um arquivo — ponto central da seção 14.
 
 ## 7. Análise do ponto de entrada (`src/main.c`)
 
-Trecho essencial (`src/main.c:131-158`, comentários removidos por brevidade):
+Trecho essencial (`src/main.c:16-43`, comentários removidos por brevidade):
 
 ```c
 int main(int argc, char* argv[]) {
@@ -267,12 +267,12 @@ exit code: 1
 ```
 
 **Quem libera a memória.** O comentário da função diz *"The caller is responsible for
-freeing the returned buffer"*, e o contrato **é cumprido**: `main.c:157` executa
+freeing the returned buffer"*, e o contrato **é cumprido**: `main.c:42` executa
 `free(source_code)`. Ou seja, ao contrário do que se poderia supor, o buffer do
 arquivo **não** vaza.
 
 O vazamento está em outro lugar, e é real: **nem a lista de tokens
-(`malloc` em `lexer.c:28`) nem os nós da AST (`malloc` em `parser.c:154`) são
+(`malloc` em `lexer.c:28`) nem os nós da AST (`malloc` em `parser.c:10`) são
 liberados**. Como o processo termina logo em seguida, o sistema operacional recupera
 tudo — mas em um compilador usado como biblioteca, ou processando vários arquivos em
 laço, isso seria um vazamento progressivo. Registrado como L-07 na seção 18.
@@ -400,13 +400,17 @@ exit code: 1
 
 ### 10.1 Funções
 
+> As referências de linha desta seção apontam para os arquivos **como entregues neste
+> repositório**. `parse_expression` foi reescrita na seção 17; sua versão original está
+> reproduzida na íntegra na seção 16.2 e recuperável por `git show 7f4ca73:src/parser.c`.
+
 | Função | Papel |
 |--------|-------|
-| `create_node` (`parser.c:153`) | Aloca e inicializa um `ASTNode` |
-| `parse_statement` (`parser.c:174`) | Reconhece um comando: `let`, `print`, expressão entre parênteses ou expressão solta |
-| `parse_expression` (`parser.c:260`) | Reconhece uma expressão aritmética |
-| `parse` (`parser.c:319`) | Laço principal: consome comandos até `T_EOF` e os encadeia |
-| `print_ast` (`parser.c:365`) | Impressão recursiva e indentada da árvore |
+| `create_node` (`parser.c:9`) | Aloca e inicializa um `ASTNode` |
+| `parse_statement` (`parser.c:48`) | Reconhece um comando: `let`, `print`, expressão entre parênteses ou expressão solta |
+| `parse_expression` (`parser.c:198`) | Reconhece uma expressão aritmética |
+| `parse` (`parser.c:215`) | Laço principal: consome comandos até `T_EOF` e os encadeia |
+| `print_ast` (`parser.c:261`) | Impressão recursiva e indentada da árvore |
 
 É um analisador **descendente recursivo** que opera sobre o vetor de tokens usando um
 único índice `pos`, passado por ponteiro (`int* pos`) para que o avanço seja visível
@@ -467,7 +471,7 @@ precedência implícita.
 |---------|-------------|
 | Esperado | Erro de sintaxe indicando `=` ausente |
 | Obtido | `Syntax error: expected '=' at pos=2` |
-| Função detectora | `parse_statement`, `parser.c:182-185` |
+| Função detectora | `parse_statement`, `parser.c:56-59` |
 | Posição informada | `pos=2` — índice do token, não linha/coluna |
 | Código de saída | 1 |
 | Situação | **Aprovado** (erro detectado corretamente) |
@@ -477,7 +481,7 @@ precedência implícita.
 | Aspecto | Constatação |
 |---------|-------------|
 | Obtido | `Syntax error: expected ';' at pos=6` |
-| Função detectora | `parse_statement`, `parser.c:194-197` |
+| Função detectora | `parse_statement`, `parser.c:68-71` |
 | Observação | `pos=6` é o índice do `T_EOF`. O parser acerta a detecção, mas aponta para o fim do arquivo |
 | Situação | **Aprovado** |
 
@@ -486,7 +490,7 @@ precedência implícita.
 | Aspecto | Constatação |
 |---------|-------------|
 | Obtido | `Syntax error: expected ')' at pos=7` |
-| Função detectora | `parse_expression`, `parser.c:282-285` |
+| Função detectora | `parse_expression` no código original; após a melhoria, `parse_factor` (`parser.c:153-156`) — mesma mensagem e mesma posição |
 | Situação | **Aprovado** |
 
 Nos três casos a detecção está correta. O que falha é a **qualidade do diagnóstico**:
@@ -495,7 +499,7 @@ aborta no primeiro erro sem tentar recuperação.
 
 ### 10.4 Um defeito estrutural em `parse`
 
-Comandos consecutivos são encadeados assim (`parser.c:347-356`):
+Comandos consecutivos são encadeados assim (`parser.c:243-252`):
 
 ```c
 if (root == NULL) root = stmt;
@@ -583,7 +587,7 @@ graph TD
 **Respostas:**
 
 - **Qual nó representa a atribuição?** `AST_ASSIGN`, a raiz do primeiro comando.
-- **Onde o nome `x` é guardado?** No campo `name[32]` do nó `AST_ASSIGN`, copiado do token identificador em `create_node(AST_ASSIGN, 0, var.name, expr, NULL)` (`parser.c:211`).
+- **Onde o nome `x` é guardado?** No campo `name[32]` do nó `AST_ASSIGN`, copiado do token identificador em `create_node(AST_ASSIGN, 0, var.name, expr, NULL)` (`parser.c:85`).
 - **Quais nós representam os números?** Os dois `AST_NUMBER`, folhas com `value = 5` e `value = 3` e ambos os ponteiros `NULL`.
 - **Qual nó representa a soma?** O `AST_BINARY_OP`. Detalhe de implementação notável: o operador é guardado no campo `value` (um `int`) como o **código do caractere** `'+'` (43). Por isso `print_ast` o imprime com `%c` e `eval_expression` faz `switch (node->value) { case '+': ... }`.
 - **Como `left` e `right` são usados?** Em `AST_BINARY_OP`, são os dois operandos. Em `AST_ASSIGN` e `AST_PRINT`, `left` é a expressão e `right` fica livre — e é justamente esse `right` livre que `parse` reaproveita como lista encadeada de comandos (seção 10.4).
@@ -603,7 +607,7 @@ typedef struct { Symbol symbols[128]; int count; } SymbolTable;
 ```
 
 É um **vetor de pares nome–valor com busca linear**, com capacidade fixa de 128
-variáveis. A tabela é uma variável **local de `interpret`** (`interpreter.c:538`),
+variáveis. A tabela é uma variável **local de `interpret`** (`interpreter.c:145`),
 ou seja, vive na pilha e é destruída ao fim da execução — não há escopos aninhados,
 funções ou blocos, então um único ambiente global basta.
 
@@ -669,9 +673,9 @@ graph TD
     E3 --> EV
 ```
 
-- **`interpret`** (`interpreter.c:537`) inicializa a tabela e itera `current = current->right`, executando um comando por vez. É aqui que a lista encadeada montada por `parse` é consumida.
-- **`exec_statement`** (`interpreter.c:499`) é um `switch` sobre `node->type`. `AST_ASSIGN` avalia e armazena; `AST_PRINT` avalia e imprime; `AST_NUMBER`/`AST_VAR`/`AST_BINARY_OP` avaliam e **descartam** o resultado (expressões soltas).
-- **`eval_expression`** (`interpreter.c:447`) é o coração recursivo: um literal devolve seu `value`; uma variável consulta a tabela; um `AST_BINARY_OP` avalia recursivamente `left` e `right` e aplica o operador. A divisão testa `right_val == 0` antes de dividir.
+- **`interpret`** (`interpreter.c:144`) inicializa a tabela e itera `current = current->right`, executando um comando por vez. É aqui que a lista encadeada montada por `parse` é consumida.
+- **`exec_statement`** (`interpreter.c:106`) é um `switch` sobre `node->type`. `AST_ASSIGN` avalia e armazena; `AST_PRINT` avalia e imprime; `AST_NUMBER`/`AST_VAR`/`AST_BINARY_OP` avaliam e **descartam** o resultado (expressões soltas).
+- **`eval_expression`** (`interpreter.c:54`) é o coração recursivo: um literal devolve seu `value`; uma variável consulta a tabela; um `AST_BINARY_OP` avalia recursivamente `left` e `right` e aplica o operador. A divisão testa `right_val == 0` antes de dividir.
 
 A recursão de `eval_expression` é uma travessia **pós-ordem**: os dois filhos são
 avaliados antes do nó, exatamente como se calcula uma expressão à mão de dentro para
@@ -687,11 +691,11 @@ não um erro visível. É a ponte para a seção 16.
 
 | Pergunta | Resposta | Evidência no código |
 |----------|----------|---------------------|
-| Produz algum arquivo de saída? | Não | Nenhum `fopen` em modo escrita em todo o projeto; o único `fopen` é `"r"` em `utils.c:169` |
+| Produz algum arquivo de saída? | Não | Nenhum `fopen` em modo escrita em todo o projeto; o único `fopen` é `"r"` em `utils.c:10` |
 | Gera assembly? | Não | Não há nenhuma emissão de texto de instruções |
 | Gera bytecode? | Não | Não existe conjunto de instruções, nem vetor de código, nem máquina virtual |
 | Gera código C? | Não | Nada é escrito; a única saída é o `printf("%d\n", value)` do resultado |
-| Percorre a AST calculando o resultado? | **Sim** | `eval_expression` (`interpreter.c:447`) retorna `int` diretamente; `exec_statement` (`interpreter.c:499`) imprime na hora |
+| Percorre a AST calculando o resultado? | **Sim** | `eval_expression` (`interpreter.c:54`) retorna `int` diretamente; `exec_statement` (`interpreter.c:106`) imprime na hora |
 
 A prova mais direta é a assinatura das funções. Em um compilador, a fase final teria
 uma assinatura do tipo `void gen_code(ASTNode*, FILE* out)` — recebendo um destino e
@@ -717,3 +721,397 @@ que consome a AST diretamente.
 O nome "Mini C Compiler" é, portanto, **impreciso** — e o próprio autor reconhece isso
 no README: *"Currently, the project functions as an interpreter"*. A ambição declarada
 de gerar bytecode ou código de máquina é justamente o back-end ausente.
+
+---
+
+## 15. Resultados dos testes
+
+Todos os testes foram executados duas vezes: com o binário compilado do código
+original (`mini-c-original`) e com o binário após a melhoria da seção 17. As saídas
+integrais estão em `evidencias/saidas_completas_ANTES.txt` e
+`evidencias/saidas_completas_DEPOIS.txt`.
+
+| ID | Categoria | Entrada | Resultado esperado | Obtido (original) | Situação |
+|----|-----------|---------|--------------------|-------------------|----------|
+| T01 | Válido | `examples/test.txt` | `10` | `10` | ✅ Aprovado |
+| T02 | Léxico | `let valor = 10 @ 2;` | Erro léxico no `@` | `Unknown character: @`, exit 1 | ✅ Aprovado |
+| T03 | Sintático | `let resultado 10 + 5;` | Erro: `=` esperado | `Syntax error: expected '=' at pos=2`, exit 1 | ✅ Aprovado |
+| T04 | Sintático | `let resultado = 10 + 5` | Erro: `;` esperado | `Syntax error: expected ';' at pos=6`, exit 1 | ✅ Aprovado |
+| T05 | Sintático | `print((10 + 5);` | Erro: `)` esperado | `Syntax error: expected ')' at pos=7`, exit 1 | ✅ Aprovado |
+| T06 | Execução | `print(idade);` | Erro semântico: variável indefinida | `Runtime error: undefined variable 'idade'`, exit 1 | ✅ Aprovado |
+| T07 | Execução | `let resultado = 10 / 0;` | Erro de execução: divisão por zero | `Runtime error: division by zero`, exit 1 | ✅ Aprovado |
+| T08 | Expressão | `print(2 * 3 + 4);` | `10` | **`14`** | ❌ **Reprovado** |
+| T09 | Expressão | `print(10 - 3 - 2);` | `5` | **`9`** | ❌ **Reprovado** |
+| T10 | Extensão | `testes/10_melhoria.txt` | `10 5 10 14 20 12` | **`14 9 50 14 20 8`** | ❌ Reprovado antes / ✅ **Aprovado depois** |
+
+### Testes complementares (limites e casos de borda)
+
+| ID | Entrada | Esperado | Obtido | Situação |
+|----|---------|----------|--------|----------|
+| T11 | `./mini-c` sem argumento | Mensagem de uso, exit ≠ 0 | Mensagem em `stderr`, exit 1 | ✅ Aprovado |
+| T12 | Arquivo inexistente | Erro de abertura | `Error opening file: No such file or directory`, exit 1 | ✅ Aprovado |
+| T13 | Variável definida antes do uso (`06b`) | `30` | `30` | ✅ Aprovado |
+| T14 | 100 comandos `let` (501 tokens) | Erro claro de limite | `malloc(): corrupted top size`, SIGABRT (exit 134) | ❌ **Reprovado** — corrupção de heap |
+| T15 | Identificador com 40 caracteres | Erro ou truncamento explícito | Identificador **partido em dois tokens**, seguido de erro sintático enganoso | ❌ **Reprovado** |
+| T16 | `let 5 = 3;` | Erro: identificador esperado | **Aceito** — variável de nome vazio é criada | ❌ **Reprovado** |
+| T17 | Expressão solta antes de outros comandos | AST bem formada | Comando pendurado como filho de um `AST_NUMBER` | ❌ **Reprovado** |
+
+Balanço: as três categorias de erro que o enunciado pede (léxico, sintático,
+semântico/execução) são **todas detectadas corretamente**. O que o projeto erra são
+(a) o **resultado aritmético** de expressões sem parênteses e (b) o comportamento nos
+**limites** das estruturas de tamanho fixo.
+
+---
+
+## 16. Análise de precedência e associatividade
+
+### 16.1 Resultados observados no código original
+
+| Teste | Entrada | Esperado | Obtido | Situação |
+|-------|---------|----------|--------|----------|
+| A | `print(2 * 3 + 4);` | `10` | `14` | ❌ Incorreto |
+| B | `print(10 - 3 - 2);` | `5` | `9` | ❌ Incorreto |
+| C | `print(2 + 3 * 4);` | `14` | `14` | ⚠️ Correto **por acidente** |
+
+### 16.2 Diagnóstico: por que acontece
+
+O trecho responsável é o laço final do `parse_expression` original:
+
+```c
+current = tokens->tokens[*pos];
+while (current.type == T_PLUS || current.type == T_MINUS ||
+       current.type == T_MULT || current.type == T_DIV) {
+    /* ... obtém o caractere do operador ... */
+    (*pos)++;
+    ASTNode* right = parse_expression(tokens, pos);   // ← recursão à DIREITA
+    left = create_node(AST_BINARY_OP, op, NULL, left, right);
+    current = tokens->tokens[*pos];
+}
+```
+
+Dois defeitos independentes, ambos nesta linha:
+
+1. **Todos os operadores no mesmo `while`.** Não existe distinção entre `+`/`-` e `*`/`/`, logo não existe precedência alguma.
+2. **`right` é uma expressão inteira, não um operando.** A chamada recursiva consome *todo o resto da expressão* antes de voltar. Consequência: o primeiro operador encontrado fica sempre na raiz da árvore, e tudo que vem depois vira sua subárvore direita — associatividade à direita para todos os operadores.
+
+### 16.3 Comparação das árvores
+
+**Teste A — `2 * 3 + 4`**
+
+```mermaid
+graph TD
+    subgraph OBTIDO["OBTIDO (original) = 14  ❌"]
+        A1["*"] --> A2["2"]
+        A1 --> A3["+"]
+        A3 --> A4["3"]
+        A3 --> A5["4"]
+    end
+    subgraph CORRETO["CORRETO (após a melhoria) = 10  ✅"]
+        B1["+"] --> B2["*"]
+        B2 --> B3["2"]
+        B2 --> B4["3"]
+        B1 --> B5["4"]
+    end
+```
+
+Saída real do parser original:
+
+```
+AST_PRINT
+  AST_BINARY_OP(*)          ← multiplicação na RAIZ: avaliada por último
+    AST_NUMBER(2)
+    AST_BINARY_OP(+)
+      AST_NUMBER(3)
+      AST_NUMBER(4)
+```
+
+Como `eval_expression` faz travessia pós-ordem, o nó mais **fundo** é calculado
+primeiro. Com o `*` na raiz, a multiplicação vira a **última** operação — o oposto do
+que a precedência exige. O resultado é `2 * (3 + 4) = 14`.
+
+**Teste B — `10 - 3 - 2`**
+
+```mermaid
+graph TD
+    subgraph OBT["OBTIDO (original) = 9  ❌"]
+        C1["−"] --> C2["10"]
+        C1 --> C3["−"]
+        C3 --> C4["3"]
+        C3 --> C5["2"]
+    end
+    subgraph COR["CORRETO (após a melhoria) = 5  ✅"]
+        D1["−"] --> D2["−"]
+        D2 --> D3["10"]
+        D2 --> D4["3"]
+        D1 --> D5["2"]
+    end
+```
+
+Aqui a precedência é irrelevante — os dois operadores são iguais. O que falha é a
+**associatividade**: a subtração é associativa à esquerda em qualquer linguagem
+convencional, logo `10 - 3 - 2` significa `(10 - 3) - 2 = 5`. A recursão à direita
+produz `10 - (3 - 2) = 9`. O mesmo vale para a divisão: `100 / 5 / 2` devolvia `50`
+(`100 / (5 / 2)` = `100 / 2`) em vez de `10`.
+
+**Teste C — `2 + 3 * 4` = 14 (correto, mas pelo motivo errado)**
+
+Este é o caso mais instrutivo do trabalho. A árvore gerada é `2 + (3 * 4)`, que é
+exatamente a árvore correta — mas **não porque o parser respeitou a precedência**, e
+sim porque a recursão à direita agrupa tudo à direita, e nesse caso específico
+agrupar à direita coincide com o que a precedência exigiria. Trocando a ordem dos
+operadores (teste A), a mesma regra produz o resultado errado.
+
+É um lembrete prático de por que um único caso de teste que passa não prova nada: a
+implementação estava errada nos três casos, e o teste C não conseguia detectá-la.
+
+### 16.4 Operadores não afetados
+
+Expressões com **parênteses explícitos** sempre estiveram corretas
+(`(10 + 5) * 2 = 30`, teste T03), porque o agrupamento explícito é tratado no ramo
+`T_LPAREN` e não depende da precedência implícita. Isso delimita com precisão o
+escopo do defeito: **apenas expressões sem parênteses com mais de um operador**.
+
+---
+
+## 17. Descrição da melhoria individual
+
+### 17.1 Opção escolhida
+
+**Opções 9 e 10 do enunciado, combinadas: corrigir a precedência dos operadores e a
+associatividade de `-` e `/`.**
+
+As duas foram tratadas em conjunto porque **têm a mesma causa raiz** — a regra única
+e ambígua de expressão em `parse_expression`. Corrigir uma sem a outra exigiria mexer
+exatamente no mesmo laço duas vezes. A escolha também fecha o ciclo da Etapa 8:
+diagnóstico (seção 16) → correção → validação (seção 17.6), reaproveitando T08 e T09
+como testes de regressão.
+
+> **Observação de honestidade acadêmica:** o enunciado prevê que o professor distribua
+> ou aprove temas distintos. Esta escolha foi feita por conta própria, pelo
+> encadeamento com a Etapa 8 descrito acima; caso outro tema tenha sido designado, a
+> troca é direta, pois a melhoria está isolada em uma única função de `src/parser.c`.
+
+### 17.2 Problema
+
+Expressões sem parênteses com mais de um operador eram avaliadas com precedência
+inexistente e associatividade à direita, produzindo **resultados aritmeticamente
+errados sem qualquer mensagem de erro** — a pior categoria de defeito, porque o
+programa parece funcionar.
+
+### 17.3 Comportamento anterior (saída real, `evidencias/comparacao_melhoria.txt`)
+
+```
+$ ./mini-c-original testes/10_melhoria.txt
+14      ← let a = 2 * 3 + 4;         esperado 10
+9       ← let b = 10 - 3 - 2;        esperado 5
+50      ← let c = 100 / 5 / 2;       esperado 10
+14      ← let d = 2 + 3 * 4;         esperado 14  (correto por acaso)
+20      ← let e = (2 + 3) * 4;       esperado 20  (parênteses explícitos)
+8       ← let f = 2 + 3 * 4 - 6 / 3; esperado 12
+```
+
+### 17.4 Comportamento desejado
+
+Precedência convencional (`*` e `/` antes de `+` e `-`) e associatividade à esquerda
+para os quatro operadores, mantendo o comportamento já correto dos parênteses.
+
+### 17.5 Implementação
+
+**Arquivo alterado:** `src/parser.c` (único arquivo do projeto modificado).
+
+**Funções criadas:** `parse_factor`, `parse_term` (ambas `static`).
+**Função reescrita:** `parse_expression`.
+**Funções intocadas:** `create_node`, `parse_statement`, `parse`, `print_ast`, e a
+totalidade de `lexer.c`, `interpreter.c`, `utils.c`, `main.c` e dos headers.
+
+A gramática ambígua foi substituída por uma **hierarquia de três níveis, um por nível
+de precedência**:
+
+```ebnf
+expressao = termo , { ( "+" | "-" ) , termo } ;
+termo     = fator , { ( "*" | "/" ) , fator } ;
+fator     = NUMERO | IDENT | "(" , expressao , ")" ;
+```
+
+```c
+static ASTNode* parse_term(TokenList* tokens, int* pos) {
+    ASTNode* left = parse_factor(tokens, pos);
+
+    while (tokens->tokens[*pos].type == T_MULT ||
+           tokens->tokens[*pos].type == T_DIV) {
+        char op = (tokens->tokens[*pos].type == T_MULT) ? '*' : '/';
+        (*pos)++;
+        ASTNode* right = parse_factor(tokens, pos);   // apenas um FATOR à direita
+        left = create_node(AST_BINARY_OP, op, NULL, left, right);
+    }
+    return left;
+}
+```
+
+**Decisões de implementação e o porquê de cada uma:**
+
+1. **Laço `while` no lugar de recursão à direita.** É esta troca que produz a associatividade à esquerda. A cada volta, a árvore já construída vira o filho **esquerdo** do novo nó (`create_node(..., left, right)`), acumulando à esquerda. `10 - 3 - 2` monta `(10-3)` na primeira volta e `((10-3)-2)` na segunda.
+2. **Um nível de função por nível de precedência.** A precedência deixa de depender de qualquer verificação em tempo de execução e passa a estar codificada na **estrutura da gramática**: como o operando de `+`/`-` é um *termo* — que já consumiu todos os `*` e `/` adjacentes —, a multiplicação fica necessariamente mais funda na árvore e, na travessia pós-ordem, é avaliada antes.
+3. **`parse_factor` volta a chamar `parse_expression` dentro dos parênteses.** Fecha o ciclo da recursão e permite aninhamento de qualquer profundidade, preservando o comportamento correto que os parênteses já tinham.
+4. **`static` em `parse_term` e `parse_factor`.** São detalhes internos do parser; nada fora de `parser.c` deve enxergá-las. `parse_expression` permanece não-estática para não alterar a interface já usada por `parse_statement`.
+5. **Comparações explícitas no lugar do `switch` sobre `TokenType`.** Além de mais curto para dois casos, elimina os **nove avisos `-Wswitch`** que o `switch` incompleto do original gerava (comparar `evidencias/warnings_build.txt` com `evidencias/warnings_build_DEPOIS.txt`).
+6. **Nenhuma alteração no lexer, no interpretador ou nas structs.** Deliberado: mantém o risco de regressão restrito a uma função e torna o diff auditável na defesa.
+
+### 17.6 Resultado obtido (saída real, após a melhoria)
+
+```
+$ ./mini-c testes/10_melhoria.txt
+10   ✅   5   ✅   10   ✅   14   ✅   20   ✅   12   ✅
+```
+
+| Entrada | Antes | Depois | Correto |
+|---------|-------|--------|---------|
+| `2 * 3 + 4` | 14 ❌ | **10** ✅ | 10 |
+| `10 - 3 - 2` | 9 ❌ | **5** ✅ | 5 |
+| `100 / 5 / 2` | 50 ❌ | **10** ✅ | 10 |
+| `2 + 3 * 4` | 14 ✅ | **14** ✅ | 14 |
+| `(2 + 3) * 4` | 20 ✅ | **20** ✅ | 20 |
+| `2 + 3 * 4 - 6 / 3` | 8 ❌ | **12** ✅ | 12 |
+
+AST de `print(2 * 3 + 4);` **depois** da melhoria — a multiplicação agora está mais
+funda que a soma, logo é avaliada primeiro:
+
+```
+AST_PRINT
+  AST_BINARY_OP(+)
+    AST_BINARY_OP(*)
+      AST_NUMBER(2)
+      AST_NUMBER(3)
+    AST_NUMBER(4)
+```
+
+**Teste de regressão.** Todos os demais testes foram reexecutados com o binário novo:
+
+| Verificação | Antes | Depois |
+|-------------|-------|--------|
+| `examples/test.txt` | `10` | `10` ✅ |
+| `01_lexico_valido` | `127` | `127` ✅ |
+| `03_sintatico_valido` (parênteses) | `30` | `30` ✅ |
+| `05b_ast_exemplo` | `8` | `8` ✅ |
+| `06b_var_definida` | `30` | `30` ✅ |
+| Erro léxico `@` | detectado, exit 1 | detectado, exit 1 ✅ |
+| Erros sintáticos `=` / `;` / `)` | detectados, exit 1 | detectados, mesmas mensagens e posições ✅ |
+| Variável indefinida | detectada, exit 1 | detectada, exit 1 ✅ |
+| Divisão por zero | detectada, exit 1 | detectada, exit 1 ✅ |
+
+Nenhuma regressão.
+
+### 17.7 Limitações que permaneceram
+
+A melhoria foi deliberadamente restrita ao seu escopo. Continuam em aberto, e estão
+catalogadas na seção 18:
+
+- o estouro do vetor de 128 tokens (L-02) — **ainda causa corrupção de heap**;
+- a ausência de linha e coluna nas mensagens de erro (L-04);
+- os parênteses invisíveis em `print_tokens` (L-05);
+- a impressão parcial da AST (L-06);
+- os vazamentos de memória da lista de tokens e da AST (L-07);
+- a ausência de análise semântica separada (L-09);
+- a ausência de operadores unários — **`-5` continua sendo um erro de sintaxe**, porque `parse_factor` não trata o menos unário. A correção seria acrescentar um nível `unario = [ "-" ] , fator` entre `termo` e `fator`.
+
+---
+
+## 18. Limitações encontradas
+
+Cada limitação abaixo foi **comprovada por execução**, não inferida da leitura.
+
+| ID | Limitação | Local | Evidência |
+|----|-----------|-------|-----------|
+| L-01 | Precedência e associatividade incorretas | `parser.c`, `parse_expression` original | `2*3+4` = 14; `10-3-2` = 9 — **corrigida na seção 17** |
+| L-02 | Vetor de tokens fixo em 128 **sem verificação de limite** | `lexer.c:28` e `lexer.c:66,94,96,98,105-112,121` | `malloc(): corrupted top size`, SIGABRT com 151 tokens; corrupção **silenciosa** entre 129 e ~131 |
+| L-03 | Tabela de símbolos limitada a 128 variáveis | `interpreter.h`, `set_symbol` | Limite **verificado** no código (erro claro), diferente de L-02 |
+| L-04 | Nenhuma informação de linha/coluna nos erros | `lexer.h` (struct `Token`), todas as mensagens do parser | `Syntax error: expected ';' at pos=6` — índice de token, inútil em arquivo grande |
+| L-05 | `print_tokens` não imprime `(` e `)` | `lexer.c:130` | Aviso `-Wswitch` do compilador + listagem de tokens do teste 01 sem os parênteses |
+| L-06 | `print_ast` mostra **apenas o primeiro comando** | `parser.c:261` | `examples/test.txt` tem 3 comandos; a AST impressa mostra 1 |
+| L-07 | Lista de tokens e nós da AST nunca são liberados | `lexer.c:28`, `parser.c:10` | Nenhum `free` correspondente (o buffer do arquivo, esse sim, é liberado em `main.c:42`) |
+| L-08 | `right` acumula dois papéis: operando e "próximo comando" | `parser.c:243-252` | `testes/97_expressao_solta.txt` — comando pendurado como filho de `AST_NUMBER` |
+| L-09 | Não há fase de análise semântica separada | ausência arquitetural | `print(idade); let idade = 30;` falha, enquanto a ordem inversa funciona |
+| L-10 | Identificador com mais de 31 caracteres é **partido em dois tokens** | `lexer.c:82` (`j < 31` interrompe a cópia mas não descarta o resto) | `testes/98_identificador_longo.txt` → `IDENT(aaa…31)` + `IDENT(aaaaaaaaa)` e erro sintático enganoso |
+| L-11 | `let` não valida que o próximo token seja um identificador | `parser.c:48-59` | `let 5 = 3;` é **aceito**, criando variável de nome vazio |
+| L-12 | Erros vão para `stdout`, não `stderr`, exceto em `main` | `lexer.c`, `parser.c`, `interpreter.c` | `./mini-c arq.txt > /dev/null` esconde toda mensagem de erro |
+| L-13 | Sem recuperação de erros: o primeiro aborta o processo | `exit(1)` em todas as fases | Um arquivo com dois erros nunca reporta o segundo |
+| L-14 | `_` não é aceito em identificadores | `lexer.c:82` (`isalnum`) | `meu_valor` → `Unknown character: _` |
+| L-15 | Sem operadores unários | `parse_factor` / `parse_expression` original | `-5` e `print(-x);` são erros de sintaxe |
+| L-16 | Linguagem mínima: só inteiros, sem tipos, condicionais, laços ou funções | projeto inteiro | — |
+| L-17 | Sem testes automatizados no projeto original | ausência de `tests/`, `Makefile` ou CI | Suprido em parte por `testes/` e `evidencias/` desta entrega |
+
+**As duas mais graves**, por ordem:
+
+1. **L-02 (corrupção de heap).** É o único defeito com consequência de *segurança*, e o mais traiçoeiro: o comentário do código (`"initial size, can grow"`) **descreve um comportamento que não existe**. A correção é pequena — `realloc` dobrando a capacidade, ou uma verificação com mensagem de erro — mas exige tocar todos os pontos de inserção.
+2. **L-01 (precedência/associatividade).** Produzia respostas erradas sem sinal algum de erro. Foi a limitação escolhida para correção nesta entrega.
+
+---
+
+## 19. Conclusão
+
+O Mini C Compiler é um **front-end de compilador completo acoplado a um interpretador
+de árvore**. As três fases de análise clássicas estão todas presentes e são
+didaticamente legíveis: `lex` faz a varredura de caracteres com autômatos implícitos
+(`isdigit`, `isalpha`), `parse` implementa descida recursiva sobre o vetor de tokens, e
+`interpret` percorre a AST em pós-ordem. O que não existe é o back-end — nenhuma
+representação intermediária, nenhuma otimização, nenhuma emissão de código —, e é por
+isso que a classificação correta é **interpretador**, não compilador, apesar do nome.
+
+Do ponto de vista de aprendizado, o achado mais valioso foi que **a estrutura da árvore
+é o significado do programa**. O bug de precedência não é um erro de aritmética no
+interpretador: `eval_expression` sempre esteve correta. O erro está na *forma* como o
+parser monta a árvore, e o interpretador apenas obedece fielmente à árvore errada. Isso
+mostra, de maneira concreta, por que a gramática não é burocracia: a hierarquia
+`expressao → termo → fator` **é** a definição de precedência, e escrevê-la de outro
+jeito muda o resultado dos programas.
+
+O segundo achado foi metodológico. O teste C (`2 + 3 * 4 = 14`) passava no código
+original — e passava pelo motivo errado. Se a bateria de testes tivesse apenas esse
+caso, o defeito teria sido declarado inexistente. Foi preciso variar a *ordem* dos
+operadores (teste A) e repetir o *mesmo* operador (teste B) para expor a falha.
+Analogamente, o estouro do vetor de tokens **não se manifesta** com 131 tokens e só
+aborta com 151: testar apenas o caso pequeno teria dado um falso "aprovado". Em ambos
+os casos, o teste que passou era menos informativo que o teste que falhou.
+
+A melhoria implementada — a hierarquia de três níveis com laços iterativos —
+corrigiu os quatro operadores de uma vez, alterando um único arquivo, sem regressão em
+nenhum dos dezessete testes e ainda eliminando nove avisos do compilador. As
+limitações restantes estão catalogadas na seção 18 com evidência reproduzível, e a
+mais grave delas (L-02, corrupção de heap) fica registrada como o próximo passo
+natural do projeto.
+
+---
+
+## 20. Referências
+
+IRONRINOX (Rino Di Paola). **Mini C Compiler**. GitHub. Disponível em:
+https://github.com/ironrinox/mini-c-compiler. Acesso em: 21 ago. 2026.
+
+MURILLOED. **Atividade Individual — Análise do Mini C Compiler**. GitHub. Disponível em:
+https://github.com/murilloed/Compiladores_Projetos/blob/main/desafios/Atividade_Individual_Analise_Mini_C_Compiler.md.
+Acesso em: 21 ago. 2026.
+
+AHO, A. V.; LAM, M. S.; SETHI, R.; ULLMAN, J. D. **Compiladores: princípios, técnicas e
+ferramentas**. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. (Capítulos 2 a 4 —
+análise léxica, análise sintática descendente recursiva, gramáticas e precedência de
+operadores.)
+
+ISO/IEC 9899:2011. **Programming languages — C**. (Referência para o comportamento de
+`strncpy`, `fread`/`ftell` em modo texto e para o conceito de comportamento indefinido
+invocado na análise de L-02.)
+
+---
+
+### Declaração de uso de ferramentas de IA
+
+Ferramentas de inteligência artificial foram utilizadas neste trabalho como apoio à
+análise e à redação: na organização e revisão do texto do relatório, na geração dos
+diagramas em Mermaid e na sugestão de casos de teste de borda.
+
+Todo o código-fonte analisado foi lido diretamente no repositório original; **todas as
+saídas de terminal reproduzidas neste relatório são execuções reais**, capturadas em
+`evidencias/` e reproduzíveis pelos comandos documentados na seção 5. A melhoria da
+seção 17 foi implementada, compilada e testada no ambiente descrito na seção 4.
+
+A responsabilidade pela compreensão, verificação e defesa oral de cada afirmação deste
+documento é integralmente do estudante.
