@@ -1,0 +1,12 @@
+let a = 2 * 3 + 4;
+print(a);
+let b = 10 - 3 - 2;
+print(b);
+let c = 100 / 5 / 2;
+print(c);
+let d = 2 + 3 * 4;
+print(d);
+let e = (2 + 3) * 4;
+print(e);
+let f = 2 + 3 * 4 - 6 / 3;
+print(f);

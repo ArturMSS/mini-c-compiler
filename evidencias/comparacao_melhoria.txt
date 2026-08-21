@@ -1,0 +1,52 @@
+===== Comparacao ANTES x DEPOIS da melhoria =====
+mini-c-original = binario compilado a partir do codigo original (guardado antes da alteracao)
+
+----- testes/09_precedencia_a.txt -----
+print(2 * 3 + 4);
+[ANTES]
+14
+[DEPOIS]
+10
+
+----- testes/09_precedencia_b.txt -----
+print(10 - 3 - 2);
+[ANTES]
+9
+[DEPOIS]
+5
+
+----- testes/09_precedencia_c.txt -----
+print(2 + 3 * 4);
+[ANTES]
+14
+[DEPOIS]
+14
+
+----- testes/10_melhoria.txt -----
+let a = 2 * 3 + 4;
+print(a);
+let b = 10 - 3 - 2;
+print(b);
+let c = 100 / 5 / 2;
+print(c);
+let d = 2 + 3 * 4;
+print(d);
+let e = (2 + 3) * 4;
+print(e);
+let f = 2 + 3 * 4 - 6 / 3;
+print(f);
+[ANTES]
+14
+9
+50
+14
+20
+8
+[DEPOIS]
+10
+5
+10
+14
+20
+12
+
