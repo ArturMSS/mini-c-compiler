@@ -138,6 +138,8 @@ void print_tokens(TokenList* list) {
             case T_EQUAL: printf("EQUAL\n"); break;
             case T_PRINT: printf("PRINT\n"); break;
             case T_SEMICOLON: printf("SEMICOLON\n"); break;
+            case T_LPAREN: printf("LPAREN\n"); break;
+            case T_RPAREN: printf("RPAREN\n"); break;
             case T_EOF: printf("EOF\n"); break;
         }
     }
