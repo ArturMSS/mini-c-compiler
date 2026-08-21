@@ -57,8 +57,8 @@ Analisar um projeto real de compilador/interpretador em C, compreendendo:
 Obtenção do projeto:
 
 ```bash
-git clone https://github.com/ironrinox/mini-c-compiler.git mini-c-compiler-samuel
-cd mini-c-compiler-samuel
+git clone https://github.com/ironrinox/mini-c-compiler.git mini-c-compiler-artur
+cd mini-c-compiler-artur
 rm -rf .git          # histórico próprio, progressivo
 git init -b main
 ```
