@@ -1,0 +1,2 @@
+let aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa = 7;
+print(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa);
