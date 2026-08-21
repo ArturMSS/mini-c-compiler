@@ -21,8 +21,26 @@ ASTNode* create_node(ASTNodeType type, int value, const char* name, ASTNode* lef
     return node;
 }
 
-/* Forward declaration of parse_expression for recursive calls */
+/*
+ * Forward declarations for the recursive-descent expression parser.
+ *
+ * MELHORIA INDIVIDUAL (opcoes 9 e 10 do enunciado):
+ * A versao original resolvia toda expressao em uma unica funcao, tratando
+ * '+', '-', '*' e '/' no mesmo nivel e recursando a DIREITA. Isso produzia
+ * associatividade a direita e ignorava a precedencia de '*' e '/'.
+ * A gramatica passa agora a ter tres niveis, um por nivel de precedencia:
+ *
+ *   expressao = termo , { ( "+" | "-" ) , termo } ;
+ *   termo     = fator , { ( "*" | "/" ) , fator } ;
+ *   fator     = NUMERO | IDENT | "(" , expressao , ")" ;
+ *
+ * A repeticao ({ ... }) em laco 'while', em vez de recursao a direita,
+ * garante associatividade a esquerda; a hierarquia entre as tres funcoes
+ * codifica a precedencia na propria estrutura da gramatica.
+ */
 ASTNode* parse_expression(TokenList* tokens, int* pos);
+static ASTNode* parse_term(TokenList* tokens, int* pos);
+static ASTNode* parse_factor(TokenList* tokens, int* pos);
 
 /* 
  * Parses a statement (variable assignment, print, etc.)
@@ -110,62 +128,84 @@ ASTNode* parse_statement(TokenList* tokens, int* pos) {
     }
 }
 
-/* 
- * Parses simple binary expressions (numbers, variables, +, -, *, /)
+/*
+ * fator = NUMERO | IDENT | "(" expressao ")"
+ *
+ * Nivel mais baixo da gramatica: reconhece apenas as unidades indivisiveis de
+ * uma expressao. Os parenteses reiniciam a analise a partir do nivel mais alto
+ * (parse_expression), o que permite aninhamento de qualquer profundidade.
  */
-ASTNode* parse_expression(TokenList* tokens, int* pos) {
+static ASTNode* parse_factor(TokenList* tokens, int* pos) {
     Token current = tokens->tokens[*pos];
-    ASTNode* left = NULL;
 
-    if (current.type == T_NUMBER) { // if token is a number (e.g. '5' in "5 + 3")
-        // left is a pointer to an AST node of type = AST_NUMBER; value contains the numeeric value read from the token (e.g. '5')
-        left = create_node(AST_NUMBER, current.value, NULL, NULL, NULL);
+    if (current.type == T_NUMBER) {
         (*pos)++;
-    } else if (current.type == T_IDENTIFIER) { // if token is a variable (e.g. 'x' in "x * 2") (it means that the expression contains a variable instead of a number)
-        left = create_node(AST_VAR, 0, current.name, NULL, NULL);
+        return create_node(AST_NUMBER, current.value, NULL, NULL, NULL);
+    }
+
+    if (current.type == T_IDENTIFIER) {
         (*pos)++;
-    } else if (current.type == T_LPAREN) {  // if token is '('
-        (*pos)++; // skip the '(' token and move to the next one
+        return create_node(AST_VAR, 0, current.name, NULL, NULL);
+    }
 
-        // Recursively parse the expression inside the parentheses.
-        // This handles any valid sub-expression, including numbers, variables,
-        // binary operations, or even nested parentheses.
-        // The result is stored in 'left' as a subtree of the AST.
-        left = parse_expression(tokens, pos);
-
-        // After parsing the sub-expression, we expect a closing parenthesis ')'
-        // If the next token is not ')', it's a syntax error
+    if (current.type == T_LPAREN) {
+        (*pos)++;                                     // consome '('
+        ASTNode* inner = parse_expression(tokens, pos); // volta ao topo da gramatica
         if (tokens->tokens[*pos].type != T_RPAREN) {
             printf("Syntax error: expected ')' at pos=%d\n", *pos);
             exit(1);
         }
-
-        (*pos)++;  // Skip the ')' token and continue parsing
-    } else {
-        printf("Syntax error: unexpected token at pos=%d\n", *pos);
-        exit(1);
+        (*pos)++;                                     // consome ')'
+        return inner;
     }
 
-    current = tokens->tokens[*pos];
-    while (current.type == T_PLUS || current.type == T_MINUS ||
-        current.type == T_MULT || current.type == T_DIV) {
+    printf("Syntax error: unexpected token at pos=%d\n", *pos);
+    exit(1);
+}
 
-        char op = 0;
-        switch (current.type) {
-            case T_PLUS: op = '+'; break;
-            case T_MINUS: op = '-'; break;
-            case T_MULT: op = '*'; break;
-            case T_DIV: op = '/'; break;
-        }
-        (*pos)++;
-        ASTNode* right = parse_expression(tokens, pos);
+/*
+ * termo = fator , { ( "*" | "/" ) , fator }
+ *
+ * Consome multiplicacoes e divisoes em LACO. A cada volta o no ja construido
+ * vira o filho ESQUERDO do novo no, o que produz associatividade a esquerda:
+ *
+ *   100 / 5 / 2  ->  ((100 / 5) / 2) = 10     (e nao 100 / (5 / 2) = 40)
+ */
+static ASTNode* parse_term(TokenList* tokens, int* pos) {
+    ASTNode* left = parse_factor(tokens, pos);
+
+    while (tokens->tokens[*pos].type == T_MULT ||
+           tokens->tokens[*pos].type == T_DIV) {
+        char op = (tokens->tokens[*pos].type == T_MULT) ? '*' : '/';
+        (*pos)++;                                   // consome o operador
+        ASTNode* right = parse_factor(tokens, pos); // apenas um FATOR a direita
         left = create_node(AST_BINARY_OP, op, NULL, left, right);
-        current = tokens->tokens[*pos];
     }
 
-    /* If no binary operator follows the current token, simply return the left node
-     * Example: a standalone number "5" will return AST_NUMBER(5) without further recursion
-     */
+    return left;
+}
+
+/*
+ * expressao = termo , { ( "+" | "-" ) , termo }
+ *
+ * Nivel mais alto. Como o operando de cada lado e um TERMO (que ja absorveu
+ * todos os '*' e '/' adjacentes), multiplicacao e divisao ficam necessariamente
+ * mais fundas na arvore que soma e subtracao -- ou seja, sao avaliadas antes:
+ *
+ *   2 * 3 + 4  ->  ((2 * 3) + 4) = 10          (e nao 2 * (3 + 4) = 14)
+ *   10 - 3 - 2 ->  ((10 - 3) - 2) = 5          (e nao 10 - (3 - 2) = 9)
+ */
+ASTNode* parse_expression(TokenList* tokens, int* pos) {
+    ASTNode* left = parse_term(tokens, pos);
+
+    while (tokens->tokens[*pos].type == T_PLUS ||
+           tokens->tokens[*pos].type == T_MINUS) {
+        char op = (tokens->tokens[*pos].type == T_PLUS) ? '+' : '-';
+        (*pos)++;                                 // consome o operador
+        ASTNode* right = parse_term(tokens, pos); // um TERMO inteiro a direita
+        left = create_node(AST_BINARY_OP, op, NULL, left, right);
+    }
+
     return left;
 }
 
